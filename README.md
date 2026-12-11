@@ -1,7 +1,7 @@
 # Phoenix DAC Optimizer
-### AI-Powered Carbon Removal System — IBM AI Builders Challenge 2024
+### AI-Powered Carbon Removal System — IBM AI Builders Challenge North America 2026
 
-**[Live Demo →](https://phoenix-dac-optimizer-5zjneygcrutyu5ywn2ivo5.streamlit.app)** | Built with IBM Bob | IBM AI Builders Challenge 2024
+**[Live Demo →](https://phoenix-dac-optimizer-5zjneygcrutyu5ywn2ivo5.streamlit.app)** | Built with IBM Bob | IBM AI Builders Challenge North America 2026
 
 ---
 
@@ -80,8 +80,8 @@ Every credit traces through: Capture batch → TCLP-qualified tailings lot → C
 
 ## Challenge
 
-IBM AI Builders Challenge — Sustainability & Environment track  
-Submission deadline: December 10, 2024
+IBM AI Builders Challenge North America — Sustainability & Environment track
+Submission deadline: December 11, 2026
 
 ---
-*Built with IBM Bob · Phoenix, Arizona · Pre-commercial prototype*
+*Built with IBM Bob · Phoenix, Arizona · Pre-commercial prototype · IBM AI Builders Challenge North America 2026*

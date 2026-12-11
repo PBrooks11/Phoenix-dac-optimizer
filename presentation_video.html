@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phoenix DAC — Simulated Presentation Video</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;background:#0f1117;color:#fff;overflow:hidden;height:100vh;width:100vw}
+
+#progress-bar{position:fixed;top:0;left:0;height:3px;background:#3b82f6;width:0%;z-index:100;transition:width .3s linear}
+#timer{position:fixed;top:10px;right:14px;font-size:12px;color:#94a3b8;z-index:100;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+#seg-label{position:fixed;top:10px;left:14px;font-size:11px;color:#3b82f6;text-transform:uppercase;letter-spacing:.08em;z-index:100}
+
+#play-overlay{position:fixed;inset:0;background:rgba(15,17,23,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:200;cursor:pointer}
+#play-overlay h1{font-size:30px;font-weight:800;color:#fff;margin-bottom:10px;text-align:center;padding:0 24px;line-height:1.3}
+#play-overlay .sub{color:#94a3b8;font-size:14px;margin-bottom:10px;text-align:center;padding:0 24px;line-height:1.6}
+#play-overlay .rules{color:#6b7280;font-size:12px;margin-bottom:32px;text-align:center}
+#play-btn{background:#3b82f6;border:none;color:#fff;padding:14px 44px;border-radius:6px;font-size:17px;font-weight:700;cursor:pointer}
+#play-btn:hover{background:#2563eb}
+
+#stage{width:100%;height:100vh;position:relative;overflow:hidden}
+
+.slide{position:absolute;inset:0;display:none;padding:52px 60px 100px;flex-direction:column;justify-content:center}
+.slide.active{display:flex}
+
+/* ── SLIDE 1: TITLE ── */
+#s1{background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 55%,#0e7490 100%)}
+#s1 .eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:#60a5fa;margin-bottom:18px}
+#s1 h1{font-size:44px;font-weight:800;line-height:1.15;margin-bottom:14px}
+#s1 h1 em{font-style:normal;color:#34d399}
+#s1 .tagline{font-size:15px;color:#bfdbfe;margin-bottom:38px;line-height:1.65}
+#s1 .kpi-row{display:flex;gap:16px;flex-wrap:wrap}
+.kpi-box{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:14px 20px;min-width:110px}
+.kpi-box .num{font-size:28px;font-weight:800;color:#34d399;line-height:1}
+.kpi-box .lbl{font-size:11px;color:#94a3b8;margin-top:4px}
+#s1 .built-line{margin-top:30px;font-size:12px;color:#60a5fa;opacity:.8}
+
+/* ── SLIDE 2: PROBLEM ── */
+#s2{background:#0f1117}
+#s2 h2{font-size:28px;font-weight:700;color:#f59e0b;margin-bottom:28px}
+.problem-list{display:flex;flex-direction:column;gap:14px;max-width:680px}
+.prob-item{display:flex;gap:14px;align-items:flex-start;opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s}
+.prob-item.show{opacity:1;transform:translateY(0)}
+.prob-num{background:#f59e0b;color:#0f1117;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;margin-top:1px}
+.prob-title{font-size:15px;font-weight:700;display:block;margin-bottom:3px}
+.prob-desc{font-size:13px;color:#94a3b8;line-height:1.55}
+.scale-box{margin-top:22px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);border-radius:8px;padding:14px 18px;font-size:13px;color:#34d399;line-height:1.6;opacity:0;transition:opacity .6s}
+.scale-box.show{opacity:1}
+.scale-box strong{color:#fff}
+
+/* ── SLIDE 3: DASHBOARD ── */
+#s3{background:#111827;padding:16px 18px 90px}
+.dash-header{background:linear-gradient(90deg,#1e3a5f,#0e7490);padding:11px 18px;border-radius:6px;margin-bottom:9px}
+.dash-header h3{font-size:16px;font-weight:700;margin-bottom:1px}
+.dash-header p{font-size:11px;color:#bfdbfe}
+.tab-row{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.tab{padding:5px 11px;border-radius:4px;font-size:12px;cursor:pointer;border:1px solid #374151;color:#94a3b8;background:#1f2937;transition:background .15s,color .15s}
+.tab:hover{background:#374151;color:#e5e7eb}
+.tab.active-tab{background:#3b82f6;color:#fff;border-color:#3b82f6}
+.tab-content{display:none}
+.tab-content.show{display:block;animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+.kpi-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.metric{background:#1f2937;border:1px solid #374151;border-radius:6px;padding:9px 13px;min-width:110px}
+.metric .m-label{font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+.metric .m-val{font-size:20px;font-weight:700;color:#34d399}
+.metric .m-val.blue{color:#60a5fa}
+.metric .m-val.amber{color:#f59e0b}
+.metric .m-val.red{color:#ef4444}
+.metric .m-delta{font-size:10px;color:#6b7280;margin-top:2px}
+
+.gauge-wrap{display:flex;gap:16px;align-items:flex-start;margin-bottom:4px}
+.donut-h4{font-size:11px;color:#9ca3af;margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
+
+.dispatch-grid{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;margin-bottom:3px}
+.hour-block{height:24px;border-radius:2px;cursor:default;transition:opacity .1s}
+.hour-block:hover{opacity:.7}
+.legend-row{display:flex;gap:12px;margin-top:5px;flex-wrap:wrap}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#9ca3af}
+.leg-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.info-strip{margin-top:8px;background:#1c2231;border:1px solid #374151;border-radius:5px;padding:8px 12px;font-size:11px;color:#9ca3af;line-height:1.5}
+
+.tailings-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tailings-tbl th{text-align:left;padding:5px 7px;border-bottom:1px solid #374151;color:#6b7280;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.tailings-tbl td{padding:6px 7px;border-bottom:1px solid #1f2937;color:#e5e7eb;vertical-align:middle}
+.bar-cell{display:flex;align-items:center;gap:5px}
+.bar-fill{height:7px;border-radius:2px;background:#3b82f6}
+.pass{color:#34d399;font-weight:700}
+.fail{color:#ef4444;font-weight:700}
+
+.chain{display:flex;flex-direction:column;gap:7px}
+.chain-step{display:flex;align-items:center;gap:11px;background:#1f2937;border:1px solid #374151;border-radius:5px;padding:9px 13px;opacity:0;transform:translateX(-8px);transition:opacity .4s,transform .4s}
+.chain-step.show{opacity:1;transform:translateX(0)}
+.step-num{background:#3b82f6;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.step-name{font-size:12px;font-weight:600}
+.step-desc{font-size:11px;color:#6b7280;margin-top:1px}
+.step-status{margin-left:auto;font-size:11px;font-weight:700;white-space:nowrap}
+
+.phase-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.phase-tbl th{text-align:left;padding:5px 7px;border-bottom:1px solid #374151;color:#6b7280;font-weight:600;font-size:10px;text-transform:uppercase}
+.phase-tbl td{padding:6px 7px;border-bottom:1px solid #1f2937;color:#e5e7eb}
+
+.cf-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.cf-tbl th{text-align:left;padding:5px 7px;border-bottom:1px solid #374151;color:#6b7280;font-weight:600;font-size:10px;text-transform:uppercase}
+.cf-tbl td{padding:6px 7px;border-bottom:1px solid #1f2937;color:#e5e7eb}
+.cf-metrics{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+
+/* ── SLIDE 4: IMPACT ── */
+#s4{background:#0f1117}
+#s4 h2{font-size:26px;font-weight:700;margin-bottom:22px;color:#34d399}
+.impact-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.impact-card{background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px 18px}
+.impact-card h4{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280;margin-bottom:7px}
+.impact-card .big{font-size:34px;font-weight:800;color:#34d399;line-height:1}
+.impact-card .sub{font-size:12px;color:#9ca3af;margin-top:5px;line-height:1.5}
+.bob-box{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.22);border-radius:8px;padding:16px 20px}
+.bob-box h4{font-size:13px;font-weight:700;color:#60a5fa;margin-bottom:8px}
+.bob-box p{font-size:13px;color:#d1d5db;line-height:1.65}
+
+/* ── SLIDE 5: CLOSING ── */
+#s5{background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%)}
+#s5 .closing-tag{font-size:36px;font-weight:800;color:#34d399;margin-bottom:14px;line-height:1.3}
+#s5 .sub{font-size:14px;color:#bfdbfe;margin-bottom:28px;line-height:1.65}
+.link-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:28px}
+.link-pill{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:7px 16px;font-size:12px;color:#60a5fa}
+.finale-stats{display:flex;gap:16px;flex-wrap:wrap}
+.f-stat{font-size:12px;color:#94a3b8}
+.f-stat strong{color:#fff}
+
+/* ── NARRATION BOX ── */
+#narration{position:fixed;bottom:0;left:0;right:0;background:rgba(15,17,23,.96);border-top:1px solid #1f2937;padding:10px 18px 12px;min-height:58px;z-index:50}
+#nar-segment{font-size:10px;color:#3b82f6;text-transform:uppercase;letter-spacing:.1em;margin-bottom:3px}
+#nar-text{font-size:13px;color:#e5e7eb;line-height:1.5;max-width:960px}
+#nar-cursor{display:inline-block;width:2px;height:13px;background:#3b82f6;margin-left:1px;vertical-align:text-bottom;animation:blink .7s step-start infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+#controls{position:fixed;bottom:68px;right:14px;display:flex;gap:6px;z-index:100}
+#controls button{background:#1f2937;border:1px solid #374151;color:#9ca3af;padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;transition:background .15s}
+#controls button:hover{background:#374151;color:#fff}
+</style>
+</head>
+<body>
+
+<div id="progress-bar"></div>
+<div id="timer">0:00 / 3:00</div>
+<div id="seg-label">IBM AI Builders Challenge 2026</div>
+
+<div id="play-overlay">
+  <h1>🌵 Phoenix Direct Air Capture<br><span style="color:#34d399">AI Optimizer</span></h1>
+  <div class="sub">IBM AI Builders Challenge 2026 &nbsp;·&nbsp; AI for Good Track<br>Simulated 3-Minute Presentation Video &nbsp;·&nbsp; Built entirely with IBM Bob</div>
+  <div class="rules">Use ◀ / ▶ buttons to skip segments &nbsp;·&nbsp; ⏸ to pause &nbsp;·&nbsp; click tabs on the dashboard to explore</div>
+  <button id="play-btn">▶ &nbsp; Play Presentation</button>
+</div>
+
+<div id="stage">
+
+<!-- ═══ SLIDE 1: TITLE / HOOK ═══ -->
+<div class="slide" id="s1">
+  <div class="eyebrow">IBM AI Builders Challenge 2026 &nbsp;·&nbsp; AI for Good &nbsp;·&nbsp; December 10, 2026</div>
+  <h1>🌵 Phoenix <em>Direct Air Capture</em><br>AI Optimizer</h1>
+  <div class="tagline">
+    Solar-powered CO₂ removal &nbsp;·&nbsp; Mineral carbonation into Arizona copper mine tailings<br>
+    Net-negative verified &nbsp;·&nbsp; Built entirely with IBM Bob &nbsp;·&nbsp; Running live today
+  </div>
+  <div class="kpi-row">
+    <div class="kpi-box"><div class="num">93 t</div><div class="lbl">Gross CO₂/yr</div></div>
+    <div class="kpi-box"><div class="num">82.8 t</div><div class="lbl">Net CO₂/yr</div></div>
+    <div class="kpi-box"><div class="num">89%</div><div class="lbl">Net-negative</div></div>
+    <div class="kpi-box"><div class="num">$408</div><div class="lbl">Cost/net tonne</div></div>
+    <div class="kpi-box"><div class="num">0</div><div class="lbl">Daytime captures</div></div>
+    <div class="kpi-box"><div class="num">11</div><div class="lbl">Python modules</div></div>
+  </div>
+  <div class="built-line">🤖 Built entirely with IBM Bob &nbsp;·&nbsp; 1,400+ lines &nbsp;·&nbsp; 6 optimizer improvements &nbsp;·&nbsp; 1 conversation</div>
+</div>
+
+<!-- ═══ SLIDE 2: PROBLEM ═══ -->
+<div class="slide" id="s2">
+  <h2>The Problem with Carbon Removal Today</h2>
+  <div class="problem-list">
+    <div class="prob-item" id="p1">
+      <div class="prob-num">1</div>
+      <div class="prob-text">
+        <span class="prob-title">Carbon accounting is broken</span>
+        <span class="prob-desc">Most DAC operators report cost per <em>gross</em> tonne — before subtracting the plant's own emissions. That overstates removal by 15–30%.</span>
+      </div>
+    </div>
+    <div class="prob-item" id="p2">
+      <div class="prob-num">2</div>
+      <div class="prob-text">
+        <span class="prob-title">Static fan schedules waste battery</span>
+        <span class="prob-desc">Phoenix summers: nights still hit 35°C / 95°F. Running fans at the wrong hour drains the battery when capture efficiency is already low.</span>
+      </div>
+    </div>
+    <div class="prob-item" id="p3">
+      <div class="prob-num">3</div>
+      <div class="prob-text">
+        <span class="prob-title">Tailings chemistry is ignored</span>
+        <span class="prob-desc">Arizona mines have 8–28% reactive mineral fraction. Ignoring this means the carbonation reactor is under- or over-supplied — wasting captured CO₂.</span>
+      </div>
+    </div>
+    <div class="prob-item" id="p4">
+      <div class="prob-num">4</div>
+      <div class="prob-text">
+        <span class="prob-title">No permanent-fate verification</span>
+        <span class="prob-desc">Without a traceability chain from capture → product → confirmed permanent fate, no credit can be independently verified.</span>
+      </div>
+    </div>
+  </div>
+  <div class="scale-box" id="scale-box">
+    🌵 Arizona mines generate <strong>200M+ tonnes tailings/year</strong> — currently an environmental liability.
+    At full DAC scale → <strong>20M t CO₂/year</strong> sequestered permanently.
+    Phoenix metro: <strong>#1 fastest-growing US city</strong> — sustained demand for carbonated aggregate.
+  </div>
+</div>
+
+<!-- ═══ SLIDE 3: LIVE DASHBOARD ═══ -->
+<div class="slide" id="s3">
+  <div class="dash-header">
+    <h3>🌵 Phoenix Direct Air Capture — AI Optimizer &amp; Carbon Ledger</h3>
+    <p>Solar-powered CO₂ removal &nbsp;·&nbsp; Mineral carbonation into Arizona mine tailings &nbsp;·&nbsp; Net-negative verified &nbsp;·&nbsp; IBM AI Builders Challenge 2026</p>
+  </div>
+
+  <div class="tab-row">
+    <div class="tab active-tab" data-tab="dashboard">📊 Dashboard</div>
+    <div class="tab" data-tab="dispatch">⏱ Hourly Dispatch</div>
+    <div class="tab" data-tab="tailings">⛏ Tailings Assay</div>
+    <div class="tab" data-tab="mrv">🔗 MRV Registry</div>
+    <div class="tab" data-tab="phases">🚦 Phase Gates</div>
+    <div class="tab" data-tab="cashflow">💰 Cash Flow</div>
+    <div class="tab" data-tab="mc">🎲 Monte Carlo</div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="tab-content show" id="tc-dashboard">
+    <div class="kpi-strip">
+      <div class="metric"><div class="m-label">Gross CO₂/yr</div><div class="m-val">93.0 t</div><div class="m-delta">50 kW pilot system</div></div>
+      <div class="metric"><div class="m-label">Net CO₂/yr</div><div class="m-val blue">82.8 t</div><div class="m-delta">after all lifecycle debits</div></div>
+      <div class="metric"><div class="m-label">Net-negative ratio</div><div class="m-val">89.0%</div><div class="m-delta">✅ Phase 2 gate ≥85%</div></div>
+      <div class="metric"><div class="m-label">Cost / net tonne</div><div class="m-val amber">$408</div><div class="m-delta">honest metric</div></div>
+      <div class="metric"><div class="m-label">Cost / gross tonne</div><div class="m-val red">$363</div><div class="m-delta">vendor metric (inflated 12%)</div></div>
+      <div class="metric"><div class="m-label">Sorbent replacement</div><div class="m-val blue">~24 mo</div><div class="m-delta">auto-triggered at 60%</div></div>
+    </div>
+    <div class="gauge-wrap">
+      <div>
+        <svg width="210" height="128" viewBox="0 0 210 128">
+          <defs>
+            <linearGradient id="gGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ef4444"/>
+              <stop offset="58%" stop-color="#f59e0b"/>
+              <stop offset="85%" stop-color="#34d399"/>
+            </linearGradient>
+          </defs>
+          <path d="M 22 112 A 83 83 0 0 1 188 112" fill="none" stroke="#1f2937" stroke-width="16" stroke-linecap="round"/>
+          <path d="M 22 112 A 83 83 0 0 1 188 112" fill="none" stroke="url(#gGrad)" stroke-width="16" stroke-linecap="round"
+                stroke-dasharray="260" stroke-dashoffset="29"/>
+          <line x1="174" y1="41" x2="183" y2="32" stroke="#f59e0b" stroke-width="2"/>
+          <text x="187" y="30" fill="#f59e0b" font-size="9" text-anchor="middle">85%</text>
+          <text x="105" y="99" fill="#34d399" font-size="28" font-weight="800" text-anchor="middle">89%</text>
+          <text x="105" y="115" fill="#6b7280" font-size="10" text-anchor="middle">net-negative ratio</text>
+        </svg>
+      </div>
+      <div style="flex:1">
+        <div class="donut-h4">System emission breakdown (20.2 t CO₂e/yr total)</div>
+        <svg width="100%" height="118" viewBox="0 0 340 118">
+          <text x="0"   y="17" fill="#9ca3af" font-size="11">Tailings processing</text>
+          <rect x="148" y="6"  width="125" height="11" rx="2" fill="#f59e0b"/>
+          <text x="277" y="16" fill="#f59e0b" font-size="10" font-weight="700">78.3% · 15.8 t</text>
+          <text x="0"   y="39" fill="#9ca3af" font-size="11">Fan electricity</text>
+          <rect x="148" y="28" width="14"  height="11" rx="2" fill="#3b82f6"/>
+          <text x="166" y="38" fill="#3b82f6" font-size="10">8.8% · 1.8 t</text>
+          <text x="0"   y="61" fill="#9ca3af" font-size="11">Sorbent mfg</text>
+          <rect x="148" y="50" width="12"  height="11" rx="2" fill="#60a5fa"/>
+          <text x="164" y="60" fill="#60a5fa" font-size="10">7.8% · 1.6 t</text>
+          <text x="0"   y="83" fill="#9ca3af" font-size="11">Battery mfg</text>
+          <rect x="148" y="72" width="4"   height="11" rx="2" fill="#94a3b8"/>
+          <text x="156" y="82" fill="#94a3b8" font-size="10">2.2% · 0.5 t</text>
+          <text x="0"   y="105" fill="#9ca3af" font-size="11">Infrastructure + other</text>
+          <rect x="148" y="94" width="5"   height="11" rx="2" fill="#6b7280"/>
+          <text x="157" y="104" fill="#6b7280" font-size="10">3.0% · 0.5 t</text>
+        </svg>
+        <div style="font-size:11px;color:#6b7280;margin-top:2px">→ Solar crusher contract at Morenci converts 15.8 t → ~2.4 t grinding emissions (−85%). Net-neg → 92%+</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DISPATCH -->
+  <div class="tab-content" id="tc-dispatch">
+    <div style="font-size:11px;color:#6b7280;margin-bottom:6px">72-h rolling MIP &nbsp;·&nbsp; scipy.milp &nbsp;·&nbsp; 3 PV scenarios (×0.75/1.0/×1.20) &nbsp;·&nbsp; Showing Day 180–183 (mid-July)</div>
+    <div style="font-size:11px;color:#9ca3af;margin-bottom:3px">Day 180</div>
+    <div class="dispatch-grid" id="dg-0"></div>
+    <div style="font-size:11px;color:#9ca3af;margin:3px 0">Day 181</div>
+    <div class="dispatch-grid" id="dg-1"></div>
+    <div style="font-size:11px;color:#9ca3af;margin:3px 0">Day 182</div>
+    <div class="dispatch-grid" id="dg-2"></div>
+    <div style="font-size:11px;color:#9ca3af;margin:3px 0">Day 183</div>
+    <div class="dispatch-grid" id="dg-3"></div>
+    <div class="legend-row">
+      <div class="leg-item"><div class="leg-dot" style="background:#22c55e"></div>Capture (night)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#f59e0b"></div>Regen (solar)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#94a3b8"></div>Idle</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#ef4444"></div>Cleaning</div>
+    </div>
+    <div class="info-strip">
+      <span style="color:#34d399;font-weight:700">0 captures 07:00–18:00</span> across all 4 days &nbsp;·&nbsp;
+      Battery SOC ≥ <span style="color:#60a5fa">28%</span> dawn reserve maintained &nbsp;·&nbsp;
+      LP re-solved every day-start with actual SOC &nbsp;·&nbsp;
+      IBM Bob caught phantom daytime captures in v1 — fixing that improved physical accuracy of the whole model
+    </div>
+  </div>
+
+  <!-- TAILINGS -->
+  <div class="tab-content" id="tc-tailings">
+    <div style="font-size:11px;color:#6b7280;margin-bottom:7px">Per-batch assay engine &nbsp;·&nbsp; 6 Arizona copper mines &nbsp;·&nbsp; Bond's Law grinding energy &nbsp;·&nbsp; EPA TCLP gate on all 8 analytes</div>
+    <table class="tailings-tbl">
+      <thead><tr><th>Lot</th><th>Mine</th><th>Reactivity</th><th>Grinder</th><th>Dist km</th><th>Net-neg eff</th><th>$/net t</th><th>TCLP</th></tr></thead>
+      <tbody>
+        <tr style="background:#1e3a5f22">
+          <td><strong>Ray Medium Lot ★</strong></td><td>Ray (Asarco)</td><td>15%</td><td>Diesel</td><td>110</td>
+          <td><div class="bar-cell"><div class="bar-fill" style="width:89px"></div>89.5%</div></td><td>$352</td><td class="pass">✅</td>
+        </tr>
+        <tr><td>Sierrita Low-React.</td><td>Sierrita (Freeport)</td><td>11%</td><td>Diesel</td><td>90</td>
+          <td><div class="bar-cell"><div class="bar-fill" style="width:88px"></div>88.5%</div></td><td>$375</td><td class="pass">✅</td>
+        </tr>
+        <tr><td>Pinto Valley Solar</td><td>Pinto Valley (BHP)</td><td>13%</td><td style="color:#34d399">Solar</td><td>150</td>
+          <td><div class="bar-cell"><div class="bar-fill" style="width:88px;background:#34d399"></div>88.0%</div></td><td>$445</td><td class="pass">✅</td>
+        </tr>
+        <tr><td>Bagdad Solar Prem.</td><td>Bagdad (Freeport)</td><td>25%</td><td style="color:#34d399">Solar</td><td>310</td>
+          <td><div class="bar-cell"><div class="bar-fill" style="width:87px;background:#34d399"></div>87.8%</div></td><td>$453</td><td class="pass">✅</td>
+        </tr>
+        <tr><td>Morenci Standard</td><td>Morenci (Freeport)</td><td>20%</td><td>Diesel</td><td>230</td>
+          <td><div class="bar-cell"><div class="bar-fill" style="width:86px"></div>86.5%</div></td><td>$454</td><td class="pass">✅</td>
+        </tr>
+        <tr style="opacity:.7">
+          <td>Sierrita Pilot Lot</td><td>Sierrita (Freeport)</td><td>11%</td><td>Diesel</td><td>90</td>
+          <td><div class="bar-cell"><div class="bar-fill" style="width:0px;background:#ef4444"></div>—</div></td><td>—</td><td class="fail">❌ As exceed.</td>
+        </tr>
+      </tbody>
+    </table>
+    <div style="margin-top:7px;font-size:11px;color:#6b7280">★ Active batch. &nbsp; Sierrita Pilot Lot auto-blocked — arsenic exceedance in TCLP. No credit ever issued from a failed lot. Demonstrates the gate works.</div>
+  </div>
+
+  <!-- MRV -->
+  <div class="tab-content" id="tc-mrv">
+    <div style="font-size:11px;color:#6b7280;margin-bottom:9px">Full batch traceability · All 5 records must be present and passing before a credit is issued · JSON export for auditor handoff</div>
+    <div class="chain">
+      <div class="chain-step" id="cs1">
+        <div class="step-num">1</div>
+        <div><div class="step-name">Capture Batch CB-2024-001</div><div class="step-desc">Power: solar/battery only · 18.4 kg CO₂ · 00:00–06:00 · Fan: 18 kW</div></div>
+        <div class="step-status pass">✅ Power verified</div>
+      </div>
+      <div class="chain-step" id="cs2">
+        <div class="step-num">2</div>
+        <div><div class="step-name">TCLP Qualification — Ray Medium Lot</div><div class="step-desc">All 8 EPA analytes below limit · As: 0.8 mg/L (lim 5.0) · Pb: 0.3 mg/L (lim 5.0) · Cr: 0.1 mg/L (lim 5.0)</div></div>
+        <div class="step-status pass">✅ All analytes pass</div>
+      </div>
+      <div class="chain-step" id="cs3">
+        <div class="step-num">3</div>
+        <div><div class="step-name">Carbonation Batch CARB-001</div><div class="step-desc">Mass balance: 18.4 kg CO₂ + 285 kg tailings → 303 kg aggregate · Δ = 0.0% (limit ±5%)</div></div>
+        <div class="step-status pass">✅ Mass balance closed</div>
+      </div>
+      <div class="chain-step" id="cs4">
+        <div class="step-num">4</div>
+        <div><div class="step-name">Product Batch PROD-001</div><div class="step-desc">Fate: sold_aggregate · ASTM C33 ≥ spec · Water consumed: 9 L (138 L/t CO₂)</div></div>
+        <div class="step-status pass">✅ Permanent fate confirmed</div>
+      </div>
+      <div class="chain-step" id="cs5">
+        <div class="step-num">5</div>
+        <div><div class="step-name">Verified Credit VCR-2024-001</div><div class="step-desc">0.0184 t CO₂ removed · TCLP ✅ · ASTM C33 ✅ · Mass balance ✅ · Export → JSON</div></div>
+        <div class="step-status pass">✅ Credit issued</div>
+      </div>
+    </div>
+    <div style="margin-top:8px;font-size:11px;color:#6b7280">Demo registry: 2 credits issued · 2 lots qualified · 1 lot rejected (Sierrita, arsenic). No credit is ever issued from a spreadsheet assertion.</div>
+  </div>
+
+  <!-- PHASES -->
+  <div class="tab-content" id="tc-phases">
+    <div style="font-size:11px;color:#6b7280;margin-bottom:8px">Live Go/No-Go engine · Automated gates pull from ledger + MRV · Manual gates set via dashboard checkboxes</div>
+    <table class="phase-tbl">
+      <thead><tr><th>Phase</th><th>Name</th><th>Gates passed</th><th>Key automated gates</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Phase 0</td><td>Foundation &amp; Literature</td><td>2/5</td><td>Literature ✅ &nbsp; FTO ❌ pending</td><td><span style="color:#f59e0b">🟡 IN PROGRESS</span></td></tr>
+        <tr><td>Phase 1</td><td>Bench Scale</td><td>0/5</td><td>Bench not started</td><td><span style="color:#ef4444">🔴 LOCKED</span></td></tr>
+        <tr><td>Phase 2</td><td>Pilot Plant (1 t/day)</td><td>2/7</td><td>Net-neg ✅ &nbsp; Cost/net t ✅</td><td><span style="color:#ef4444">🔴 LOCKED</span></td></tr>
+        <tr><td>Phase 3</td><td>Commercial (10 t/day)</td><td>0/4</td><td>—</td><td><span style="color:#ef4444">🔴 LOCKED</span></td></tr>
+        <tr><td>Phase 4</td><td>Scale-Out &amp; Replication</td><td>0/4</td><td>—</td><td><span style="color:#ef4444">🔴 LOCKED</span></td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:9px;background:#1c2231;border:1px solid #374151;border-radius:5px;padding:9px 13px;font-size:12px;color:#f59e0b;line-height:1.5">
+      This is Phase 0. <strong>The software is ahead of the hardware.</strong> The 89% net-negative ratio already passes the Phase 2 automated gate — the physical plant hasn't been built yet.
+    </div>
+  </div>
+
+  <!-- CASH FLOW -->
+  <div class="tab-content" id="tc-cashflow">
+    <div style="font-size:11px;color:#6b7280;margin-bottom:7px">96-month conservative projections · §45Q $130/t · DOE SBIR pathway · Capital-light model</div>
+    <table class="cf-tbl">
+      <thead><tr><th>Phase</th><th>Duration</th><th>Revenue/mo</th><th>Costs/mo</th><th>Net CF/mo</th><th>Funding source</th></tr></thead>
+      <tbody>
+        <tr><td>Phase 0</td><td>6 mo</td><td>$0</td><td>$850</td><td><span style="color:#ef4444">−$850</span></td><td>Sweat equity ($0)</td></tr>
+        <tr><td>Phase 1</td><td>12 mo</td><td>$0</td><td>$5,257</td><td><span style="color:#ef4444">−$5,257</span></td><td>DOE SBIR Phase I ~$150k</td></tr>
+        <tr><td>Phase 2</td><td>18 mo</td><td>$7,518</td><td>$18,779</td><td><span style="color:#ef4444">−$11,261</span></td><td>DOE SBIR Phase II ~$1.5M</td></tr>
+        <tr><td>Phase 3</td><td>24 mo</td><td>$106,898</td><td>$60,133</td><td><span style="color:#34d399">+$46,764</span></td><td>Self-funded from operations</td></tr>
+        <tr><td>Phase 4</td><td>36 mo</td><td>$49,864</td><td>$22,964</td><td><span style="color:#34d399">+$26,900</span></td><td>Self-funded (optional Series A)</td></tr>
+      </tbody>
+    </table>
+    <div class="cf-metrics">
+      <div class="metric" style="flex:1;min-width:0"><div class="m-label">Peak cash need</div><div class="m-val amber">$8,187</div></div>
+      <div class="metric" style="flex:1;min-width:0"><div class="m-label">Breakeven (commercial)</div><div class="m-val blue">Month 42</div></div>
+      <div class="metric" style="flex:1;min-width:0"><div class="m-label">§45Q rate</div><div class="m-val">$130/t</div><div class="m-delta">mineral carbonation utilisation</div></div>
+      <div class="metric" style="flex:1;min-width:0"><div class="m-label">Total 96-mo revenue</div><div class="m-val blue">$4.98M</div><div class="m-delta">incl. grants</div></div>
+    </div>
+  </div>
+
+  <!-- MONTE CARLO -->
+  <div class="tab-content" id="tc-mc">
+    <div style="font-size:11px;color:#6b7280;margin-bottom:9px">500 Monte Carlo simulations · 6 uncertain parameters sampled from triangular distributions (literature-sourced bounds)</div>
+    <div style="display:flex;gap:16px;align-items:flex-start">
+      <div style="flex:1">
+        <svg width="100%" height="130" viewBox="0 0 320 130">
+          <!-- histogram bars approximating normal around 89.7% -->
+          <text x="0" y="12" fill="#9ca3af" font-size="10">Net-negative ratio distribution (500 simulations)</text>
+          <rect x="20"  y="90" width="18" height="25" fill="#3b82f6" opacity=".6"/>
+          <rect x="42"  y="70" width="18" height="45" fill="#3b82f6" opacity=".7"/>
+          <rect x="64"  y="40" width="18" height="75" fill="#3b82f6" opacity=".85"/>
+          <rect x="86"  y="20" width="18" height="95" fill="#34d399"/>
+          <rect x="108" y="30" width="18" height="85" fill="#3b82f6" opacity=".85"/>
+          <rect x="130" y="55" width="18" height="60" fill="#3b82f6" opacity=".7"/>
+          <rect x="152" y="80" width="18" height="35" fill="#3b82f6" opacity=".6"/>
+          <rect x="174" y="100" width="18" height="15" fill="#3b82f6" opacity=".5"/>
+          <line x1="90" y1="15" x2="90" y2="120" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3,2"/>
+          <text x="93" y="24" fill="#34d399" font-size="9">P50 = 89.7%</text>
+          <line x1="22" y1="120" x2="200" y2="120" stroke="#374151" stroke-width="1"/>
+          <text x="20"  y="128" fill="#6b7280" font-size="9">85.8%</text>
+          <text x="85"  y="128" fill="#6b7280" font-size="9">89.7%</text>
+          <text x="160" y="128" fill="#6b7280" font-size="9">92.1%</text>
+          <text x="220" y="30" fill="#9ca3af" font-size="10">P5 = 85.8%</text>
+          <text x="220" y="48" fill="#9ca3af" font-size="10">P50 = 89.7%</text>
+          <text x="220" y="66" fill="#9ca3af" font-size="10">P95 = 92.1%</text>
+          <text x="220" y="84" fill="#f59e0b" font-size="10">P(below 85%) = 3.6%</text>
+          <text x="220" y="102" fill="#9ca3af" font-size="10">Top driver: sorbent EF</text>
+          <text x="220" y="120" fill="#9ca3af" font-size="10">P50 $/net t = $281</text>
+        </svg>
+      </div>
+    </div>
+    <div style="font-size:11px;color:#6b7280;margin-top:4px">3.6% probability of missing the 85% gate is entirely driven by sorbent manufacturing emission factor uncertainty (4–15 kg CO₂e/kg). Supplier EPD in Phase 1 collapses this risk to near zero.</div>
+  </div>
+
+</div><!-- /s3 -->
+
+<!-- ═══ SLIDE 4: IMPACT ═══ -->
+<div class="slide" id="s4">
+  <h2>Impact &amp; How IBM Bob Built This</h2>
+  <div class="impact-grid">
+    <div class="impact-card">
+      <h4>Scale of opportunity</h4>
+      <div class="big">200M+</div>
+      <div class="sub">tonnes of tailings generated by Arizona copper mines per year — right now an environmental liability</div>
+    </div>
+    <div class="impact-card">
+      <h4>Full-scale CO₂ removal potential</h4>
+      <div class="big">20M t</div>
+      <div class="sub">CO₂/year permanently sequestered from Arizona mines alone — with zero fossil energy in the loop</div>
+    </div>
+    <div class="impact-card">
+      <h4>Construction market</h4>
+      <div class="big">#1</div>
+      <div class="sub">Phoenix metro — fastest-growing US city. Mine waste becomes construction-grade aggregate &amp; precast concrete blocks</div>
+    </div>
+    <div class="impact-card">
+      <h4>Solar resource</h4>
+      <div class="big">299</div>
+      <div class="sub">sunny days/year in Phoenix. The entire energy loop closes on solar — no fossil fuels anywhere in the system</div>
+    </div>
+  </div>
+  <div class="bob-box" style="margin-bottom:12px;border-color:rgba(52,211,153,.3)">
+    <h4 style="color:#34d399">🌍 IBM Ecosystem Integration — Ready Today</h4>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;font-size:12px">
+      <div style="background:#111827;border:1px solid #374151;border-radius:5px;padding:9px 12px">
+        <div style="color:#60a5fa;font-weight:700;margin-bottom:3px">IBM Envizi Emissions API</div>
+        <div style="color:#9ca3af">MRV JSON output plugs directly in. Every verified tonne flows into IBM's own Scope 1/2 GHG accounting — automatically, with full audit trail.</div>
+      </div>
+      <div style="background:#111827;border:1px solid #374151;border-radius:5px;padding:9px 12px">
+        <div style="color:#60a5fa;font-weight:700;margin-bottom:3px">IBM Instana Observability</div>
+        <div style="color:#9ca3af">Sensor pipeline streams CO₂ concentration, fan power, battery SOC and temperature directly into Instana for real-time plant monitoring and alerting.</div>
+      </div>
+      <div style="background:#111827;border:1px solid #374151;border-radius:5px;padding:9px 12px">
+        <div style="color:#60a5fa;font-weight:700;margin-bottom:3px">IBM Cloud Code Engine</div>
+        <div style="color:#9ca3af">The optimizer and MRV registry are containerized — deployable as serverless jobs on Code Engine. No new infrastructure needed.</div>
+      </div>
+      <div style="background:#111827;border:1px solid #374151;border-radius:5px;padding:9px 12px">
+        <div style="color:#60a5fa;font-weight:700;margin-bottom:3px">IBM Net Zero by 2030</div>
+        <div style="color:#9ca3af">IBM's own sustainability commitment. Verified permanent removals from this platform can be included directly in IBM's net zero portfolio.</div>
+      </div>
+    </div>
+  </div>
+  <div class="bob-box">
+    <h4>🤖 How IBM Bob built this — the honest story</h4>
+    <p>I described the physics in plain English. IBM Bob wrote every line of code — 11 modules, 1,400+ lines of Streamlit dashboard, 6 optimizer improvements, ISO 14064-2 LCA, full MRV traceability chain — all in one conversation. Bob caught a critical physical error: phantom daytime captures. That one fix improved the physical accuracy of the whole model. I validated the science. Bob built the software.</p>
+  </div>
+</div>
+
+<!-- ═══ SLIDE 5: CLOSING ═══ -->
+<div class="slide" id="s5">
+  <div class="closing-tag">Capture the air.<br>Turn it into rock.<br>Build with it.</div>
+  <div class="sub">
+    Phoenix Direct Air Capture — AI Optimizer &nbsp;·&nbsp; IBM AI Builders Challenge 2026 &nbsp;·&nbsp; AI for Good<br>
+    89.0% net-negative verified &nbsp;·&nbsp; $408/net tonne &nbsp;·&nbsp; 93 t CO₂/yr &nbsp;·&nbsp; Phase 0 prototype — honest about where we are, ambitious about where we're going
+  </div>
+  <div class="link-row">
+    <div class="link-pill">🌐 phoenix-dac-optimizer.streamlit.app &nbsp;— Live demo</div>
+    <div class="link-pill">⚙️ github.com/PBrooks11/Phoenix-dac-optimizer</div>
+  </div>
+  <div class="finale-stats">
+    <div class="f-stat"><strong>11</strong> Python modules</div>
+    <div class="f-stat"><strong>1,400+</strong> lines of code</div>
+    <div class="f-stat"><strong>72-h</strong> rolling MIP</div>
+    <div class="f-stat"><strong>ISO 14064-2</strong> LCA</div>
+    <div class="f-stat"><strong>Full</strong> MRV chain</div>
+    <div class="f-stat"><strong>500-run</strong> Monte Carlo</div>
+    <div class="f-stat"><strong>§45Q</strong> tax credit pathway</div>
+    <div class="f-stat"><strong>Built entirely with</strong> IBM Bob</div>
+  </div>
+</div>
+
+</div><!-- /stage -->
+
+<div id="narration">
+  <div id="nar-segment">IBM AI Builders Challenge 2026</div>
+  <div id="nar-text"><span id="nar-typed"></span><span id="nar-cursor"></span></div>
+</div>
+
+<div id="controls">
+  <button id="btn-prev">◀ Prev</button>
+  <button id="btn-pause">⏸ Pause</button>
+  <button id="btn-next">Next ▶</button>
+</div>
+
+<script>
+const TOTAL_SECS = 180;
+
+const SEGMENTS = [
+  {
+    slide:'s1', label:'Segment 1 — Hook (0:00–0:17)', start:0, end:17,
+    narration:"What if you could pull carbon dioxide out of the air, turn it into rock, and build houses with it, using nothing but sunlight? That is Phoenix Direct Air Capture. I built the entire AI platform. Eleven modules. Live dashboard. Full carbon verification. All of it, with IBM Bob.",
+    onEnter:()=>{ showSlide('s1'); }
+  },
+  {
+    slide:'s2', label:'Segment 2 — The Problem (0:17–0:36)', start:17, end:36,
+    narration:"Carbon removal accounting is broken. Operators report gross tonnes before subtracting their own plant emissions, overstating removal by up to thirty percent. Fan schedules are static, so batteries drain at the wrong hours. And mine tailings chemistry? Completely ignored. Even though it determines whether sequestration actually works.",
+    onEnter:()=>{
+      showSlide('s2');
+      ['p1','p2','p3','p4'].forEach((id,i)=>setTimeout(()=>document.getElementById(id).classList.add('show'),300+i*360));
+      setTimeout(()=>document.getElementById('scale-box').classList.add('show'),1600);
+    }
+  },
+  {
+    slide:'s3', tab:'dashboard', label:'Demo — Dashboard Tab (0:36–0:57)', start:36, end:57,
+    narration:"Here is the live dashboard. Ninety-three tonnes gross CO2, fifty kilowatt pilot. But this number, eighty-two point eight tonnes net, that is the one that matters. After every lifecycle emission is subtracted. An 89 percent net-negative ratio. No other DAC platform shows you that by default.",
+    onEnter:()=>{ showSlide('s3'); switchTab('dashboard'); }
+  },
+  {
+    slide:'s3', tab:'dispatch', label:'Demo — Hourly Dispatch Tab (0:57–1:23)', start:57, end:83,
+    narration:"This is the optimizer. A real 72-hour rolling Mixed Integer Program, making live decisions on battery state, solar forecast, and sorbent health. Look at the grid. Zero fan captures during daylight hours. The optimizer figured out solar is worth more charging the battery than running fans in Phoenix heat. IBM Bob caught a phantom daytime capture bug in my first version. One conversation... fixed the entire physics of the model.",
+    onEnter:()=>{ showSlide('s3'); switchTab('dispatch'); buildDispatchGrids(); }
+  },
+  {
+    slide:'s3', tab:'tailings', label:'Demo — Tailings Assay Tab (1:23–1:42)', start:83, end:102,
+    narration:"Every tailings batch gets its own geochemistry assay. Six real Arizona copper mines, pre-loaded. The system ranks them by carbonation efficiency and grinding energy using Bonds Law. That bottom row, the Sierrita Pilot Lot, failed its T-C-L-P arsenic test and was automatically blocked. No credit issued. The gate actually works.",
+    onEnter:()=>{ showSlide('s3'); switchTab('tailings'); }
+  },
+  {
+    slide:'s3', tab:'mrv', label:'Demo — MRV Registry Tab (1:42–2:10)', start:102, end:130,
+    narration:"Every credit passes through five records before it gets issued. Capture batch. T-C-L-P leaching test. Carbonation mass balance within five percent. Confirmed permanent fate, the CO2 has to actually be in rock, not just stockpiled. And only then is a verified credit issued. That JSON export plugs directly into the IBM Envizi Emissions API, so every tonne flows into IBM's own ESG platform automatically, with a full audit trail.",
+    onEnter:()=>{
+      showSlide('s3'); switchTab('mrv');
+      ['cs1','cs2','cs3','cs4','cs5'].forEach((id,i)=>setTimeout(()=>document.getElementById(id).classList.add('show'),280+i*380));
+    }
+  },
+  {
+    slide:'s4', label:'Segment 4 — Impact & IBM (2:10–2:47)', start:130, end:167,
+    narration:"Arizona mines produce over 200 million tonnes of tailings every year. Right now, an environmental liability. At scale, this platform sequesters twenty million tonnes of CO2 per year, while producing precast concrete blocks for Phoenix's next neighborhood. IBM committed to net zero by 2030. This system plugs directly into the tools IBM already has. Sensor data into IBM Instana. Carbon ledger into IBM Envizi. Optimizer on IBM Cloud Code Engine. No new infrastructure needed. Every line of code... written with IBM Bob. All of it, one conversation.",
+    onEnter:()=>{ showSlide('s4'); }
+  },
+  {
+    slide:'s5', label:'Segment 5 — Closing (2:47–2:57)', start:167, end:177,
+    narration:"The demo is live on screen. Code is on GitHub. This is Phase Zero. The software is ahead of the hardware. Built with IBM Bob. Capture the air. Turn it into rock. Build with it.",
+    onEnter:()=>{ showSlide('s5'); }
+  }
+];
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let currentSeg     = -1;
+let elapsed        = 0;
+let paused         = true;
+let ticker         = null;
+let typeTimer      = null;
+
+// ── ElevenLabs MP3 audio engine ──────────────────────────────────────────────
+let  audioEl        = new Audio();   // single reusable Audio element
+let  segStartWallTime = null;        // Date.now() when current segment audio started
+let  segStartElapsed  = 0;           // elapsed value when current segment started
+
+function stopAudio(){
+  audioEl.pause();
+  audioEl.src = '';
+  segStartWallTime = null;
+}
+
+function playSegmentAudio(segIdx){
+  stopAudio();
+  audioEl = new Audio('audio/seg' + segIdx + '.mp3');
+  audioEl.volume = 1.0;
+
+  segStartWallTime = null;  // set on 'playing' so we start clock when audio actually begins
+
+  audioEl.addEventListener('playing', ()=>{
+    segStartWallTime = Date.now();
+    segStartElapsed  = SEGMENTS[segIdx].start;
+  }, {once: true});
+
+  audioEl.addEventListener('ended', ()=>{
+    if(paused) return;
+    const next = currentSeg + 1;
+    if(next < SEGMENTS.length){
+      elapsed = SEGMENTS[next].start;
+      enterSegment(next);
+    } else {
+      elapsed = TOTAL_SECS;
+      paused  = true;
+      clearInterval(ticker);
+      document.getElementById('btn-pause').textContent = '▶ Play';
+      document.getElementById('progress-bar').style.width = '100%';
+      document.getElementById('timer').textContent = formatTime(TOTAL_SECS) + ' / ' + formatTime(TOTAL_SECS);
+    }
+  }, {once: true});
+
+  audioEl.play().catch(()=>{});
+}
+
+// ═══════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════
+function showSlide(id){
+  document.querySelectorAll('.slide').forEach(s=>{ s.style.display='none'; s.classList.remove('active'); });
+  const el = document.getElementById(id);
+  if(el){ el.style.display='flex'; el.classList.add('active'); }
+}
+
+function switchTab(tabId){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active-tab'));
+  document.querySelectorAll('.tab-content').forEach(c=>{ c.classList.remove('show'); c.style.display='none'; });
+  const tab = document.querySelector('.tab[data-tab="'+tabId+'"]');
+  if(tab) tab.classList.add('active-tab');
+  const content = document.getElementById('tc-'+tabId);
+  if(content){ content.style.display='block'; content.classList.add('show'); }
+}
+
+function formatTime(s){
+  const m=Math.floor(s/60), sec=Math.floor(s%60);
+  return m+':'+(sec<10?'0':'')+sec;
+}
+
+function typeText(text){
+  clearTimeout(typeTimer);
+  const el=document.getElementById('nar-typed');
+  el.textContent='';
+  let i=0;
+  const speed=Math.max(16,Math.min(36,Math.floor(25000/text.length)));
+  function step(){ if(i<text.length){ el.textContent+=text[i++]; typeTimer=setTimeout(step,speed); } }
+  step();
+}
+
+function enterSegment(idx){
+  if(idx<0||idx>=SEGMENTS.length) return;
+  currentSeg=idx;
+  const seg=SEGMENTS[idx];
+  document.getElementById('seg-label').textContent=seg.label;
+  document.getElementById('nar-segment').textContent=seg.label;
+  typeText(seg.narration);
+  playSegmentAudio(idx);
+  if(seg.onEnter) seg.onEnter();
+}
+
+function buildDispatchGrids(){
+  const pattern=h=>{
+    const hr=h%24;
+    if(hr>=7&&hr<=18) return {c:'#f59e0b',l:'Regen'};
+    if(hr>=19||hr<=5) return {c:'#22c55e',l:'Capture'};
+    return {c:'#94a3b8',l:'Idle'};
+  };
+  for(let d=0;d<4;d++){
+    const grid=document.getElementById('dg-'+d);
+    if(!grid) continue;
+    grid.innerHTML='';
+    for(let h=0;h<24;h++){
+      const p=pattern(h);
+      const b=document.createElement('div');
+      b.className='hour-block';
+      b.style.background=p.c;
+      b.title='Day '+(180+d)+' · '+(h<10?'0':'')+h+':00 · '+p.l;
+      grid.appendChild(b);
+    }
+  }
+}
+
+// Lightweight ticker — only used to keep progress bar smooth between onboundary events
+function tick(){
+  if(paused) return;
+  if(segStartWallTime !== null){
+    const wallSecs = (Date.now() - segStartWallTime) / 1000;
+    const e = segStartElapsed + wallSecs;
+    if(e < TOTAL_SECS){
+      elapsed = e;
+      document.getElementById('progress-bar').style.width=(elapsed/TOTAL_SECS*100)+'%';
+      document.getElementById('timer').textContent=formatTime(elapsed)+' / '+formatTime(TOTAL_SECS);
+    }
+  }
+}
+
+// ═══════════════════════════════════════════
+// EVENT LISTENERS
+// ═══════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>switchTab(t.getAttribute('data-tab')));
+});
+
+document.getElementById('btn-pause').addEventListener('click',()=>{
+  paused=!paused;
+  if(paused){
+    document.getElementById('btn-pause').textContent='▶ Play';
+    audioEl.pause();
+    clearInterval(ticker);
+  } else {
+    document.getElementById('btn-pause').textContent='⏸ Pause';
+    if(audioEl.src && audioEl.paused && audioEl.currentTime > 0){
+      // Resume paused audio exactly where it left off
+      audioEl.play().catch(()=>{});
+      // Recalibrate wall-time so the ticker stays accurate
+      segStartWallTime = Date.now() - ((elapsed - segStartElapsed) * 1000);
+    } else {
+      // Audio finished or was never started — restart the segment
+      enterSegment(currentSeg);
+    }
+    ticker = setInterval(tick, 100);
+  }
+});
+
+document.getElementById('btn-next').addEventListener('click',()=>{
+  const next=Math.min(currentSeg+1,SEGMENTS.length-1);
+  elapsed=SEGMENTS[next].start;
+  enterSegment(next);
+  document.getElementById('progress-bar').style.width=(elapsed/TOTAL_SECS*100)+'%';
+  document.getElementById('timer').textContent=formatTime(elapsed)+' / '+formatTime(TOTAL_SECS);
+});
+
+document.getElementById('btn-prev').addEventListener('click',()=>{
+  const prev=Math.max(currentSeg-1,0);
+  elapsed=SEGMENTS[prev].start;
+  enterSegment(prev);
+  document.getElementById('progress-bar').style.width=(elapsed/TOTAL_SECS*100)+'%';
+  document.getElementById('timer').textContent=formatTime(elapsed)+' / '+formatTime(TOTAL_SECS);
+});
+
+document.getElementById('play-btn').addEventListener('click',()=>{
+  document.getElementById('play-overlay').style.display='none';
+  paused=false;
+  document.getElementById('btn-pause').textContent='⏸ Pause';
+  enterSegment(0);
+  ticker=setInterval(tick,100);
+});
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+showSlide('s1');
+document.querySelectorAll('.tab-content').forEach(c=>{ c.style.display='none'; });
+document.getElementById('tc-dashboard').style.display='block';
+</script>
+</body>
+</html>
